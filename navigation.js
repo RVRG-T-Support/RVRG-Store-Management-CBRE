@@ -354,6 +354,9 @@ function renderHeader() {
             text-decoration:none;
         "
         title="Notifications"
+        aria-label="Notifications"
+        aria-expanded="false"
+        aria-controls="notificationDropdown"
     >
 
         <i
@@ -388,7 +391,7 @@ function renderHeader() {
             top:30px;
             right:0;
             width:360px;
-            max-width:90vw;
+            max-width:calc(100vw - 24px);
             z-index:99999;
         "
     >
@@ -879,135 +882,65 @@ async function handleIncomingNotification(
 // ====================================================
 
 async function initializeNotifications() {
+    if (!getCurrentUser()) return;
 
-const user =
-    getCurrentUser();
+    const container = document.getElementById("notificationContainer");
+    const bell = document.getElementById("notificationBell");
+    const dropdown = document.getElementById("notificationDropdown");
+    const markAllButton = document.getElementById("markAllNotificationsRead");
 
-if (!user) {
-    return;
-}
-    
-updateNotificationVolumeDisplay();
-    
-updateDesktopNotificationButton();
-    
-initializeNotificationBroadcast();  
+    if (container && bell && dropdown) {
+        const fitDropdown = () => {
+            dropdown.style.right = "0";
+            const bounds = dropdown.getBoundingClientRect();
+            const leftEdge = 12;
+            const rightEdge = document.documentElement.clientWidth - leftEdge;
+            if (bounds.left < leftEdge) dropdown.style.right = `${bounds.left - leftEdge}px`;
+            else if (bounds.right > rightEdge) dropdown.style.right = `${bounds.right - rightEdge}px`;
+        };
 
-// Unlock browser audio after first user interaction
-document.addEventListener(
-    "click",
-    unlockNotificationAudio,
-    {
-        once: true
-    }
-);
+        const setOpen = open => {
+            dropdown.classList.toggle("d-none", !open);
+            bell.setAttribute("aria-expanded", String(open));
+            if (open) fitDropdown();
+        };
+        window.addEventListener("resize", () => {
+            if (!dropdown.classList.contains("d-none")) fitDropdown();
+        });
 
-// Load existing notifications
-
-    await loadNotifications();
-
-
-    // Start realtime listener
-
-    startNotificationRealtime();
-
-
-    // Bell click
-
-    const bell =
-        document.getElementById(
-            "notificationBell"
-        );
-
-
-    const dropdown =
-        document.getElementById(
-            "notificationDropdown"
-        );
-
-
-    if (bell && dropdown) {
-
-        bell.addEventListener(
-            "click",
-            function(event) {
-
-                event.stopPropagation();
-
-                dropdown.classList.toggle(
-                    "d-none"
-                );
-
+        bell.addEventListener("click", () => {
+            setOpen(dropdown.classList.contains("d-none"));
+        });
+        document.addEventListener("click", event => {
+            if (!container.contains(event.target)) setOpen(false);
+        });
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape" && !dropdown.classList.contains("d-none")) {
+                setOpen(false);
+                if (container.contains(document.activeElement)) bell.focus();
             }
-        );
-
+        });
     }
-
-
-    // Mark all read
-
-    const markAllButton =
-        document.getElementById(
-            "markAllNotificationsRead"
-        );
-
 
     if (markAllButton) {
-
-        markAllButton.addEventListener(
-            "click",
-            async function(event) {
-
-                event.stopPropagation();
-
+        markAllButton.addEventListener("click", async () => {
+            markAllButton.disabled = true;
+            try {
                 await markAllNotificationsRead();
-
+            } finally {
+                markAllButton.disabled = false;
             }
-        );
-
+        });
     }
 
+    updateNotificationVolumeDisplay();
+    updateDesktopNotificationButton();
+    initializeNotificationBroadcast();
+    document.addEventListener("click", unlockNotificationAudio, { once: true });
 
-    // Close dropdown outside
-
-    document.addEventListener(
-        "click",
-        function(event) {
-
-            const container =
-                document.getElementById(
-                    "notificationContainer"
-                );
-
-
-            if (
-                container &&
-                !container.contains(
-                    event.target
-                )
-            ) {
-
-                const dropdown =
-                    document.getElementById(
-                        "notificationDropdown"
-                    );
-
-
-                if (dropdown) {
-
-                    dropdown.classList.add(
-                        "d-none"
-                    );
-
-                }
-
-            }
-
-        }
-    );
-
+    await loadNotifications();
+    startNotificationRealtime();
 }
-
 
 // ====================================================
 // LOAD USER NOTIFICATIONS
@@ -2323,11 +2256,8 @@ async function registerRVRGServiceWorker() {
 
 document.addEventListener(
     "DOMContentLoaded",
-    async function() {
-
-        await registerRVRGServiceWorker();
-
+    function() {
+        registerRVRGServiceWorker();
         initializeNotifications();
-
     }
 );

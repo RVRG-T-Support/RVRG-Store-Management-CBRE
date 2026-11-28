@@ -1143,10 +1143,11 @@ function renderNotifications(
     notifications.forEach(
         notification => {
 
-            const item =
-                document.createElement(
-                    "div"
-                );
+            const target = notificationTarget(notification);
+            const item = document.createElement(target ? "a" : "button");
+            item.className = "d-block w-100 text-start text-reset text-decoration-none border-0";
+            if (target) item.href = target;
+            else item.type = "button";
 
 
             item.style.padding =
@@ -1259,22 +1260,28 @@ function renderNotifications(
             `;
 
 
-            item.addEventListener(
-                "click",
-                async function() {
-
-                    await markNotificationAsRead(
-                        notification.id
-                    );
-
-
-                    openNotificationTarget(
-                        notification
-                    );
-
+            item.addEventListener("click", async event => {
+                if (notification.is_read) return;
+                if (!target) {
+                    await markNotificationAsRead(notification.id);
+                    return;
                 }
-            );
-
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
+                    markNotificationAsRead(notification.id, false);
+                    return;
+                }
+                event.preventDefault();
+                let timeout;
+                try {
+                    await Promise.race([
+                        markNotificationAsRead(notification.id, false),
+                        new Promise(resolve => { timeout = setTimeout(resolve, 400); })
+                    ]);
+                } finally {
+                    clearTimeout(timeout);
+                    window.location.assign(target);
+                }
+            });
 
             list.appendChild(
                 item
@@ -1376,7 +1383,7 @@ async function(payload) {
 // ====================================================
 
 async function markNotificationAsRead(
-    notificationId
+    notificationId, refresh = true
 ) {
 
     const user =
@@ -1417,7 +1424,7 @@ async function markNotificationAsRead(
         }
 
 
-        await loadNotifications();
+        if (refresh) await loadNotifications();
 
     }
     catch (error) {
@@ -1495,62 +1502,37 @@ async function markAllNotificationsRead() {
 // OPEN NOTIFICATION TARGET
 // ====================================================
 
-function openNotificationTarget(
-    notification
-) {
-
-    const type =
-        notification
-            ?.notification_type;
-
-
-    // ---------------------------------------------
-    // NEW REQUEST → APPROVALS
-    // ---------------------------------------------
-
-    if (
-        type === "NEW_REQUEST"
-    ) {
-
-        window.location.href =
-            "approvals.html";
-
-        return;
-
+function notificationTarget(notification) {
+    const type = String(notification.notification_type || '').trim().toUpperCase();
+    let page;
+    switch (type) {
+        case 'REQUEST_PENDING':
+        case 'NEW_REQUEST':
+        case 'APPROVAL':
+            page = 'approvals.html';
+            break;
+        case 'REQUEST_APPROVED':
+            page = /^Material Request Approved$/i.test(notification.title || '')
+                ? 'material_request.html' : 'issue.html';
+            break;
+        case 'REQUEST_REJECTED':
+        case 'REQUEST_WITHDRAWN':
+        case 'REQUEST_CANCELLED':
+            page = 'material_request.html';
+            break;
+        case 'INVENTORY_CORRECTION':
+            return 'icr_approval.html';
+        default:
+            return null;
     }
 
-
-    // ---------------------------------------------
-    // REQUEST APPROVED → ISSUE MATERIALS
-    // ---------------------------------------------
-
-    if (
-        type === "REQUEST_APPROVED"
-    ) {
-
-        window.location.href =
-            "issue.html";
-
-        return;
-
-    }
-
-
-    // ---------------------------------------------
-    // INVENTORY CORRECTION
-    // ---------------------------------------------
-
-    if (
-        type === "INVENTORY_CORRECTION"
-    ) {
-
-        window.location.href =
-            "icr_approval.html";
-
-        return;
-
-    }
-
+    const reference = String(notification.reference_id ?? '').trim();
+    const params = new URLSearchParams();
+    const ticket = /^MR-\d{4}-\d+$/i.test(reference)
+        ? reference : String(notification.message || '').match(/\bMR-\d{4}-\d+\b/i)?.[0];
+    if (ticket) params.set('ticket', ticket.toUpperCase());
+    else if (/^\d{1,19}$/.test(reference)) params.set('requestId', reference);
+    return params.size ? `${page}?${params}` : page;
 }
 
 // ====================================================
@@ -1989,7 +1971,9 @@ async function showDesktopNotification(
 
                     referenceId:
                         notification.reference_id ||
-                        null
+                        null,
+
+                    target: notificationTarget(notification)
 
                 }
 

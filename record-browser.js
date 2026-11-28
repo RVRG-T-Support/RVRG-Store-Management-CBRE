@@ -5,7 +5,13 @@ window.RvrgRecords = (() => {
     function mount(id, reload, grouped = false) {
         const body = document.getElementById(id);
         if (!body || views.has(id)) return;
-        const state = { page:0, size:10, term:'', version:0, reload, grouped };
+        const params = new URLSearchParams(window.location.search);
+        const ticket = params.get('ticket') || '';
+        const requestId = params.get('requestId') || '';
+        const state = { page:0, size:10, term:'', version:0, reload, grouped,
+            ticket: /^MR-\d{4}-\d+$/i.test(ticket) ? ticket.toUpperCase() : '',
+            requestId: /^\d{1,19}$/.test(requestId) ? requestId : ''
+        };
         const panel = body.closest('[data-scroll-panel]') || body.closest('.table-responsive');
         const controls = document.createElement('div');
         controls.className = 'record-browser d-flex flex-wrap align-items-end gap-2 p-2 border-bottom bg-light';
@@ -16,11 +22,18 @@ window.RvrgRecords = (() => {
         footer.innerHTML = '<small role="status" aria-live="polite"></small><div class="d-flex gap-2"><button type="button" class="btn btn-outline-secondary btn-sm" data-prev>Previous</button><button type="button" class="btn btn-outline-secondary btn-sm" data-next>Next</button></div>';
         panel.after(footer);
         Object.assign(state,{controls,footer}); views.set(id,state);
-        const run = () => {state.page=0;state.term=controls.querySelector('input').value.trim().replace(/^MR:\s*/i,'');reload();};
+        const input = controls.querySelector('input');
+        input.value = state.ticket;
+        const run = () => {
+            state.page = 0;
+            state.ticket = state.requestId = '';
+            state.term = input.value.trim().replace(/^MR:\s*/i, '');
+            reload();
+        };
         controls.querySelector('[data-find]').onclick=run;
         controls.querySelector('input').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();run();}});
         controls.querySelector('[data-clear]').onclick=()=>{controls.querySelector('input').value='';run();};
-        controls.querySelector('select').onchange=event=>{state.size=Number(event.target.value);run();};
+        controls.querySelector('select').onchange=event=>{state.size=Number(event.target.value);state.page=0;reload();};
         footer.querySelector('[data-prev]').onclick=()=>{if(state.page>0){state.page--;reload();}};
         footer.querySelector('[data-next]').onclick=()=>{state.page++;reload();};
         update(state,0);
@@ -53,14 +66,27 @@ window.RvrgRecords = (() => {
         const size=state.size, term=state.term;
         state.footer.querySelectorAll('button').forEach(button=>button.disabled=true);
         try {
-            let tickets=null;
+            let ticket = state.ticket;
+            const requestId = state.requestId;
+            if (!ticket && requestId) {
+                const { data, error } = await client.from('material_requests')
+                    .select('ticket_no').eq('id', requestId).maybeSingle();
+                if (error) throw error;
+                if (version !== state.version) return {stale:true};
+                ticket = data?.ticket_no || '';
+                if (ticket) {
+                    state.ticket = ticket;
+                    state.controls.querySelector('input').value = ticket;
+                }
+            }
+            let tickets=ticket ? [ticket] : requestId ? [] : null;
             if(term && options.table!=='material_requests') {
                 tickets=[...new Set((await all(()=>search(client.from('material_requests').select('id,ticket_no'),term).order('id'))).map(row=>row.ticket_no))];
             }
             const build=(select,count=false,wholeTicket=false)=>{
                 let q=client.from(options.table).select(select,count?{count:'exact'}:undefined);
                 if(options.filter && !wholeTicket) q=options.filter(q);
-                if(options.table==='material_requests') q=search(q,term);
+                if(options.table==='material_requests') q=ticket ? q.eq('ticket_no',ticket) : search(q,term);
                 else if(tickets) q=q.in(options.ticketPath||'ticket_no',tickets);
                 return q;
             };

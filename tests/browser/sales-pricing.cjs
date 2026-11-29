@@ -98,6 +98,19 @@ process.chdir(path.join(__dirname, '../..'));
         const template = XLSX.readFile(templatePath);
         assert.equal(template.Sheets.Stock_Entry.K2.v, 'INCLUDED');
         assert.equal(template.Sheets.Stock_Entry.F1.v, 'Purchased Amount');
+        // Deleting an unsaved line updates invoice totals and keeps the other materials.
+        await page.evaluate(() => {
+            addRow();
+            selectMaterial(2, materialsData[0]);
+        });
+        await page.locator('#qty-2').fill('1');
+        assert.match(await page.locator('#itemSubtotalDisplay').textContent(), /316.24/);
+        await page.locator('#row-2').getByRole('button', { name: 'Remove material row 2' }).click();
+        assert.equal(await page.locator('#row-2').count(), 0);
+        assert.equal(await page.locator('#row-1').count(), 1);
+        assert.match(await page.locator('#itemSubtotalDisplay').textContent(), /236.00/);
+        assert.match(await page.locator('#calculatedTotalDisplay').textContent(), /236.00/);
+
         await page.locator('#invoiceNo').fill('SALES-TEST');
         await page.locator('#invoiceDate').fill('2026-11-12');
         await page.locator('#billedAmount').fill('236');
@@ -125,7 +138,12 @@ process.chdir(path.join(__dirname, '../..'));
         assert.match(await page.locator('#total-1').textContent(),/160.48/);
         assert.equal(await page.locator('#sales-1').inputValue(),'100');
         assert.equal(await page.locator('#sales-gst-type-1').inputValue(),'INCLUDED');
+        await page.locator('#row-1').getByRole('button', { name: 'Remove material row 1' }).click();
+        assert.equal(await page.locator('#stockEntryItems tr').count(), 0);
+        assert.match(await page.locator('#calculatedTotalDisplay').textContent(), /0.00/);
+        await page.evaluate(() => addRow());
+        assert.equal(await page.locator('#row-2').count(), 1);
         assert.deepEqual(errors, []);
-        console.log('PASS: automatic sales default, manual override, reset, invoice GST, purchase totals, sales confirmation, persisted separate rates, 1440/1024/768px layouts. Production requests: 0.');
+        console.log('PASS: automatic sales default, manual override, reset, invoice GST, purchase totals, row deletion, sales confirmation, persisted separate rates, 1440/1024/768px layouts. Production requests: 0.');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

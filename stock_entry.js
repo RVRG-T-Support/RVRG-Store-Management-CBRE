@@ -307,7 +307,8 @@ value="18"
                 type="button"
                 class="btn btn-sm btn-outline-danger"
                 onclick="removeRow(${currentRow})"
-                title="Remove"
+                aria-label="Remove material row ${currentRow}"
+                title="Remove material row"
             >
 
                 <i class="fa-solid fa-trash"></i>
@@ -763,7 +764,8 @@ function addRow(prefillData = null) {
                 type="button"
                 class="btn btn-sm btn-outline-danger"
                 onclick="removeRow(${currentRow})"
-                title="Remove"
+                aria-label="Remove material row ${currentRow}"
+                title="Remove material row"
             >
 
                 <i class="fa-solid fa-trash"></i>
@@ -1403,6 +1405,14 @@ function selectMaterial(
 
     }
 
+}
+
+function removeRow(rowId) {
+    const row = document.getElementById(`row-${rowId}`);
+    if (!row) return;
+
+    row.remove();
+    calculateGrandTotal();
 }
 
 function handleEnterKey(event, currentId) {

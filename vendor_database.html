@@ -36,10 +36,10 @@
                 </div>
             </div>
             <div id="vendorHistory" class="mt-3" hidden>
-                <strong id="vendorHistoryLabel"></strong>
-                <button class="btn btn-sm btn-outline-secondary ms-2" id="allVendors" type="button">
-                    All vendors
+                <button class="btn btn-sm btn-outline-secondary me-2" id="allVendors" type="button">
+                    <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Back to all vendors
                 </button>
+                <strong id="vendorHistoryLabel"></strong>
             </div>
         </form>
 
@@ -205,6 +205,7 @@
 
             let filters = {};
             let vendor = '';
+            let allVendorsState;
             let page = 0;
             let requestId = 0;
             let loading = false;
@@ -212,6 +213,7 @@
             let lastResults;
 
             function showHistory(name) {
+                if (name && !vendor) allVendorsState = { filters: { ...filters }, page };
                 vendor = name;
                 byId('vendorHistory').hidden = !vendor;
                 byId('vendorHistoryLabel').textContent = vendor ? `Invoice history for ${vendor}` : '';
@@ -324,11 +326,22 @@
             form.addEventListener('reset', () => {
                 dateTo.setCustomValidity('');
                 filters = {};
+                allVendorsState = undefined;
                 showHistory('');
             });
 
             allVendors.addEventListener('click', () => {
-                showHistory('');
+                const previousList = allVendorsState;
+                allVendorsState = undefined;
+                vendor = '';
+                byId('vendorHistory').hidden = true;
+                byId('vendorHistoryLabel').textContent = '';
+                filters = previousList?.filters || {};
+                page = previousList?.page || 0;
+                search.value = filters.search || '';
+                dateFrom.value = filters.from || '';
+                dateTo.value = filters.to || '';
+                loadInvoices();
                 search.focus();
             });
 

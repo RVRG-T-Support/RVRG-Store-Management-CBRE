@@ -1,9 +1,9 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');const path=require('node:path');
-function setup(role='STOREKEEPER'){
+function setup(role='STOREKEEPER', sectionPermissions={reports_export_excel:true}){
  const elements=new Map(),events=[],exports=[];
  const element=id=>{if(!elements.has(id))elements.set(id,{value:'',innerHTML:'',style:{},textContent:'',selectedOptions:[{text:'All'}],classList:{add(){},remove(){}},addEventListener(type,fn){events.push({id,type,fn})}});return elements.get(id)};
  for(const [id,val]of Object.entries({filterFromDate:'2026-11-01',filterToDate:'2026-11-09',filterDepartment:'ALL',filterRecordType:'REQUESTS',filterAreaType:'ALL'}))element(id).value=val;
- const context=vm.createContext({document:{addEventListener(type,fn){events.push({type,fn})},getElementById:element},window:{location:{replace(){}}},getCurrentUser:()=>({id:1,role,name:'Store'}),checkUserAccess:roles=>roles.includes(role),showAlert(){},console,setTimeout,
+ const context=vm.createContext({document:{addEventListener(type,fn){events.push({type,fn})},getElementById:element},window:{location:{replace(){}}},getCurrentUser:()=>({id:1,role,name:'Store',sectionPermissions}),checkUserAccess:roles=>roles.includes(role),showAlert(){},console,setTimeout,
  formatDate:v=>v,XLSX:{utils:{json_to_sheet(rows){exports.push(rows);return{}},book_new:()=>({}),book_append_sheet(){}},writeFile(){}}});
  vm.runInContext(fs.readFileSync(path.join(__dirname,'..','sales-pricing.js'),'utf8'),context);
  vm.runInContext(fs.readFileSync(path.join(__dirname,'..','reports.js'),'utf8'),context);
@@ -19,8 +19,44 @@ test('all six report types filter before rendering and Excel receives only match
   await a.run('generateReport({preventDefault(){}})');assert.equal(a.run('lastReportData.length'),1,type);a.run('exportToExcel()');assert.equal(a.exports[0].length,1);assert.equal(a.exports[0][0]['Item Code'],'ELE-032');assert.match(a.element('reportMaterialSummary').textContent,/1 record/);
  }
 });
-test('Storekeeper id 1 gets a visible, wired Excel button; AFM stays restricted',()=>{
- const a=setup();a.events.find(e=>!e.id).fn();assert.ok(a.events.some(e=>e.id==='btnExportReport'&&e.type==='click'));assert.equal(a.run("canExportReportExcel({id:1,role:'STOREKEEPER'})"),true);assert.equal(a.run("canExportReportExcel({role:'ADMIN'})"),true);assert.equal(a.run("canExportReportExcel({role:'AFM'})"),false);
+test('Reports wires Excel and PDF independently for explicit grants and gives Admin both',()=>{
+ const excel=setup('STOREKEEPER',{reports_export_excel:true});
+ const pdf=setup('AFM',{reports_export_pdf:true});
+ const denied=setup('STOREKEEPER',{});
+ const admin=setup('ADMIN',{});
+ for(const app of [excel,pdf,denied,admin])app.events.find(e=>!e.id).fn();
+ const wired=(app,id)=>app.events.some(e=>e.id===id&&e.type==='click');
+ assert.equal(wired(excel,'btnExportReport'),true);
+ assert.equal(wired(excel,'btnExportPdfReport'),false);
+ assert.equal(wired(pdf,'btnExportReport'),false);
+ assert.equal(wired(pdf,'btnExportPdfReport'),true);
+ assert.equal(wired(denied,'btnExportReport'),false);
+ assert.equal(wired(denied,'btnExportPdfReport'),false);
+ assert.equal(wired(admin,'btnExportReport'),true);
+ assert.equal(wired(admin,'btnExportPdfReport'),true);
+});
+test('PDF sends the generated report rows and logs the download only when allowed',()=>{
+ for(const allowed of [false,true]){
+  const app=setup('FM',{reports_export_pdf:allowed});
+  app.run(`var pdf={};window.jspdf={jsPDF:function(){this.setFontSize=()=>{};this.setFont=()=>{};this.text=()=>{};this.lastAutoTable={finalY:50};this.autoTable=t=>pdf.table=t;this.save=name=>pdf.filename=name;}};
+    lastReportData=[{date:'2026-11-02',material:'A test material',value:45}];lastReportType='PURCHASE';saveReportDownloadHistory=()=>pdf.logged=true;
+    exportToPDF();`);
+  assert.equal(app.run('Boolean(pdf.logged)'),allowed);
+  assert.equal(app.run('Boolean(pdf.filename)'),allowed);
+  if(allowed)assert.equal(app.run('pdf.table.body[0][0]'),'2026-11-02');
+ }
+});
+test('purchase report uses the stored receipt timestamp for date bounds and displayed date',async()=>{
+ const app=setup();
+ await app.run(`var dateQuery=[];
+   var supabase={from(){const q={select(){return q},in(){return q},gte(column,value){dateQuery.push([column,value]);return q},lt(column,value){dateQuery.push([column,value]);return q},order(){return q},
+     then(resolve){return Promise.resolve({data:[{quantity:2,purchase_price:25,stock_entry_header:{invoice_no:'DEMO-1',created_at:'2026-11-02T13:42:07'}}]}).then(resolve)}};return q;}};
+   enrichRowsWithMaterials=async()=>({materialsMap:{},departmentMap:{}});
+   withReportTimeout=promise=>promise;
+   var purchase;
+   fetchPurchaseData('2026-11-02','2026-11-02','ALL').then(rows=>purchase=rows[0]);`);
+ assert.equal(app.run('purchase.date'),'2026-11-02');
+ assert.deepEqual(JSON.parse(app.run('JSON.stringify(dateQuery)')),[['stock_entry_header.created_at','2026-11-02T00:00:00'],['stock_entry_header.created_at','2026-11-03T00:00:00']]);
 });
 test('failed regeneration clears the old export dataset',async()=>{const a=setup();a.run("lastReportData=[{material:'Old'}];fetchRequestData=async()=>{throw new Error('Test failure')}");await a.run('generateReport({preventDefault(){}})');assert.equal(a.run('lastReportData.length'),0)});
 

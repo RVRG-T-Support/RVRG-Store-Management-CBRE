@@ -72,23 +72,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
     initializeReportMaterialPicker();
 
-    // Excel
-    const excelButton = document.getElementById("btnExportReport");
-
-    if (excelButton) {
-        if (canExportReportExcel(user)) {
-            excelButton.classList.remove("d-none");
-            excelButton.addEventListener("click", exportToExcel);
-        } else {
-            excelButton.classList.add("d-none");
+    for (const [id, permission, exportReport] of [
+        ["btnExportReport", "reports_export_excel", exportToExcel],
+        ["btnExportPdfReport", "reports_export_pdf", exportToPDF]
+    ]) {
+        const button = document.getElementById(id);
+        if (button && canExportReport(user, permission)) {
+            button.classList.remove("d-none");
+            button.addEventListener("click", exportReport);
         }
-    }
-
-    // PDF
-    const pdfButton = document.getElementById("btnExportPdfReport");
-
-    if (pdfButton) {
-        pdfButton.addEventListener("click", exportToPDF);
     }
 
     // History
@@ -440,8 +432,9 @@ function initializeReportMaterialPicker() {
     document.getElementById('filterDepartment')?.addEventListener('change', close);
 }
 
-function canExportReportExcel(user) {
-    return ['ADMIN', 'STOREKEEPER', 'STORE'].includes(String(user?.role || '').trim().toUpperCase());
+function canExportReport(user, permission) {
+    return String(user?.role || '').trim().toUpperCase() === 'ADMIN' ||
+        user?.sectionPermissions?.[permission] === true;
 }
 
 function filterReportByMaterial(rows, search, exactCode = '') {
@@ -1570,6 +1563,10 @@ async function fetchPurchaseData(
     departmentName
 ) {
 
+    const from = `${fromDate}T00:00:00`;
+    const end = new Date(`${toDate}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+    const through = end.toISOString().slice(0, 10) + 'T00:00:00';
     const {
         data,
         error
@@ -1586,26 +1583,13 @@ async function fetchPurchaseData(
 
                 stock_entry_header!inner(
                     invoice_no,
-                    invoice_date,
+                    created_at,
                     created_by
                 )
             `)
-            .gte(
-                "stock_entry_header.invoice_date",
-                fromDate
-            )
-            .lte(
-                "stock_entry_header.invoice_date",
-                toDate
-            )
-            .order(
-                "invoice_date",
-                {
-                    foreignTable:
-                        "stock_entry_header",
-                    ascending: false
-                }
-            ),
+            .gte("stock_entry_header.created_at", from)
+            .lt("stock_entry_header.created_at", through)
+            .order("stock_entry_header(created_at)", { ascending: false }),
 
         "Stock Purchase"
     );
@@ -1732,7 +1716,7 @@ async function fetchPurchaseData(
         return {
 
             date:
-                header.invoice_date,
+                header.created_at?.slice(0, 10),
 
             complaintNumber:
                 "-",
@@ -2239,8 +2223,8 @@ function getTransactionRowClass(
 // ============================================================
 
 function exportToExcel() {
-    if (!canExportReportExcel(getCurrentUser())) {
-        showAlert('Excel export is available to Admin and Storekeeper users.', 'warning');
+    if (!canExportReport(getCurrentUser(), 'reports_export_excel')) {
+        showAlert('Excel download permission is required.', 'warning');
         return;
     }
 
@@ -2504,6 +2488,10 @@ function getExcelProcessedBy(row) {
 // ============================================================
 
 function exportToPDF() {
+    if (!canExportReport(getCurrentUser(), 'reports_export_pdf')) {
+        showAlert('PDF download permission is required.', 'warning');
+        return;
+    }
 
     if (
         !lastReportData ||
@@ -2854,6 +2842,7 @@ function exportToPDF() {
         doc.save(
             `RVRG_${lastReportType}_Report_${dateStr}.pdf`
         );
+        saveReportDownloadHistory(getCurrentUser()?.name || "Unknown User", department);
 
         showAlert(
             "PDF report downloaded successfully.",

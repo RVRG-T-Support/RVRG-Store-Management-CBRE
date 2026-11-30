@@ -64,6 +64,7 @@ function setup(stockRows, materialRows, materialError = null, purchases = [], pu
             writeFile() {}
         }
     });
+    vm.runInContext(readFileSync(join(__dirname, '..', 'sales-pricing.js'), 'utf8'), context);
     vm.runInContext(source, context);
     return {
         run: code => vm.runInContext(code, context),
@@ -229,4 +230,18 @@ test('dashboard reorder filter includes low and zero stock, excludes healthy sto
     assert.equal(app.element('stockRecordCount').textContent, '2 Records');
     await app.run('loadCurrentStock()');
     assert.equal(app.element('stockRecordCount').textContent, '2 Records');
+});
+
+
+test('current stock and exported valuations use the same GST-inclusive unit cost as Material Master', async () => {
+    const app = setup([stock(1, 110, 2), stock(2, 110, 1), stock(3, 110, 1), stock(4, 0, 1)], [
+        { id: 1, unit_cost: 110, gst_type: 'EXCLUDED', gst_percentage: 18 },
+        { id: 2, unit_cost: 110, gst_type: 'EXCLUDED', gst_percentage: 0 },
+        { id: 3, unit_cost: 110, gst_type: 'INCLUDED', gst_percentage: 18 }
+    ], null, [{ material_id: 4, purchase_price: 50, gst_type: 'EXCLUDED', gst_percentage: 18, stock_entry_id: 1 }]);
+    await app.run('loadCurrentStock()');
+    assert.match(app.element('stockTableBody').innerHTML, /₹129\.80/);
+    assert.equal(app.element('totalInventoryValue').textContent, '₹538.60');
+    app.run('exportCurrentStock()');
+    assert.deepEqual(Array.from(app.exports[0].slice(0, 4), row => row['Unit Cost']), [129.8, 110, 110, 59]);
 });

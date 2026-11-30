@@ -48,7 +48,17 @@ function initializeDefaults(){
     document.getElementById("status").value = "ACTIVE";
 
     document.getElementById("minimumStock").value = 0;
+    updateMaterialCostPreview();
 
+}
+
+function updateMaterialCostPreview() {
+    const cost = document.getElementById("unitCost").value;
+    const type = document.getElementById("gstType").value;
+    const rate = document.getElementById("gstPercentage").value;
+    const finalCost = window.RvrgSales.gross(cost, type, rate);
+    document.getElementById("materialCostPreview").textContent =
+        `Unit cost incl. GST: ₹${finalCost.toFixed(2)}`;
 }
 
 //====================================================
@@ -674,6 +684,10 @@ function registerEvents(){
         return;
 
     materialMasterEventsRegistered = true;
+
+    document.getElementById("unitCost").addEventListener("input", updateMaterialCostPreview);
+    document.getElementById("gstType").addEventListener("change", updateMaterialCostPreview);
+    document.getElementById("gstPercentage").addEventListener("input", updateMaterialCostPreview);
 
     // Generate Material Code
     document
@@ -1535,7 +1549,9 @@ document.getElementById("btnGenerateCode").disabled = true;
             data.gst_type || "INCLUDED";
 
         document.getElementById("gstPercentage").value=
-            data.gst_percentage || 18;
+            data.gst_percentage ?? 0;
+
+        updateMaterialCostPreview();
 
         document.getElementById("description").value=
             data.description || "";

@@ -448,7 +448,9 @@ Unit Cost (₹)
 type="number"
 step="0.01"
 id="unitCost"
-class="form-control">
+class="form-control"
+aria-describedby="materialCostPreview">
+<output id="materialCostPreview" for="unitCost gstType gstPercentage" class="form-text d-block"></output>
 
 </div>
 
@@ -952,7 +954,7 @@ data-bs-dismiss="offcanvas">
 <script src="sales-pricing.js?v=20261112-sales-gst-choice"></script>
 <script src="navigation.js?v=20261128-notification-links"></script>
 <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
-<script src="materials.js"></script>
+<script src="materials.js?v=20261130-gst-cost"></script>
 
 </body>
 

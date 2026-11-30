@@ -20,6 +20,13 @@ test('Material Master lists GST-inclusive total and retains the base price',asyn
     const context=vm.createContext({window:{supabaseClient:client},getCurrentUser:()=>({id:6}),document:{addEventListener(){},getElementById:element},console});
     for(const file of ['sales-pricing.js','materials.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),context);
     await vm.runInContext('loadMaterialList()',context);
+    element('unitCost').value = '110';
+    element('gstType').value = 'EXCLUDED';
+    for (const [rate, expected] of [['18', '129.80'], ['0', '110.00']]) {
+        element('gstPercentage').value = rate;
+        vm.runInContext('updateMaterialCostPreview()', context);
+        assert.equal(element('materialCostPreview').textContent, `Unit cost incl. GST: ₹${expected}`);
+    }
     const html=element('materialTableBody').innerHTML;
     assert.equal((html.match(/₹80\.24/g)||[]).length,3); // both gross prices plus the inclusive item's base
     assert.match(html,/Base: ₹68\.00 · GST 18% excluded/);

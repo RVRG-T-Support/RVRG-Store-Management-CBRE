@@ -113,6 +113,8 @@ async function loadCurrentStock() {
                 id,
                 material_code,
                 unit_cost,
+                gst_type,
+                gst_percentage,
                 category,
                 brand,
                 item_type,
@@ -163,22 +165,10 @@ async function loadCurrentStock() {
             (stockRows || []).map(
                 stock => {
 
-                    const details =
-                        materialMap[
-                            String(
-                                stock.material_id
-                            )
-                        ] || {};
-
-
-                    // Match the dashboard: prefer the stock cost, then the
-                    // Material Master cost by ID, then by material code.
-                    const unitCost =
-                        positiveCost(stock.unit_cost) ||
-                        positiveCost(details.unit_cost) ||
-                        positiveCost(
-                            materialByCode[normalizeCode(stock.material_code)]?.unit_cost
-                        );
+                    const details = materialMap[String(stock.material_id)] ||
+                        materialByCode[normalizeCode(stock.material_code)] || {};
+                    const baseCost = positiveCost(stock.unit_cost) || positiveCost(details.unit_cost);
+                    const unitCost = window.RvrgSales.gross(baseCost, details.gst_type, details.gst_percentage);
 
                     return {
 
@@ -270,7 +260,7 @@ async function fillMissingStockCosts(rows) {
             for (let offset = 0; ; offset += pageSize) {
                 const { data, error } = await window.supabaseClient
                     .from("stock_entry_details")
-                    .select("material_id, purchase_price, stock_entry_id")
+                    .select("material_id, purchase_price, gst_type, gst_percentage, stock_entry_id")
                     .in("material_id", ids)
                     .gt("purchase_price", 0)
                     .order("stock_entry_id", { ascending: false })
@@ -281,7 +271,7 @@ async function fillMissingStockCosts(rows) {
                     const id = String(entry.material_id);
                     const cost = Number(entry.purchase_price);
                     if (!costs.has(id) && Number.isFinite(cost) && cost > 0) {
-                        costs.set(id, cost);
+                        costs.set(id, window.RvrgSales.gross(cost, entry.gst_type, entry.gst_percentage));
                     }
                 }
                 if ((data || []).length < pageSize ||
@@ -1286,7 +1276,7 @@ function exportCurrentStockPdf() {
         doc.autoTable({
             startY: 35,
             head: [["Material Code", "Material Name", "Department", "Unit",
-                "Unit Cost (INR)", "Current Stock", "Minimum Stock", "Stock Value (INR)", "Status"]],
+                "Unit Cost incl. GST (INR)", "Current Stock", "Minimum Stock", "Stock Value (INR)", "Status"]],
             body: rows,
             foot: [["", "TOTAL", `${rows.length} Materials`, "", "",
                 formatNumber(totalQuantity), "", formatNumber(totalValue), ""]],

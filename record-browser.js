@@ -93,8 +93,14 @@ window.RvrgRecords = (() => {
             let total=0, data=[];
             if(tickets && !tickets.length) { /* no matching ticket */ }
             else if(state.grouped) {
-                const rows=await all(()=>build(`id,ticket_no,${options.order}`).order(options.order,{ascending:!!options.ascending}).order('id',{ascending:!!options.ascending}));
-                const groups=[...new Set(rows.map(row=>row.ticket_no))];
+                const columns = `id,ticket_no,${options.order}${options.pendingFirst ? ',request_status' : ''}`;
+                const rows=await all(()=>build(columns).order(options.order,{ascending:!!options.ascending}).order('id',{ascending:!!options.ascending}));
+                let groups=[...new Set(rows.map(row=>row.ticket_no))];
+                if (options.pendingFirst) {
+                    const pending = new Set(rows.filter(row => row.request_status === 'PENDING').map(row => row.ticket_no));
+                    groups = [...groups.filter(ticketNo => pending.has(ticketNo)),
+                        ...groups.filter(ticketNo => !pending.has(ticketNo))];
+                }
                 total=groups.length;
                 currentPage=Math.min(currentPage,Math.max(0,Math.ceil(total/size)-1));
                 const pageTickets=groups.slice(currentPage*size,(currentPage+1)*size);

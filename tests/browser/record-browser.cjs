@@ -45,6 +45,11 @@ try{
  for(const[id,fn,group]of tables){
  const count=async()=>page.locator('#'+id+' > tr').count();
  const initial=await count();assert.ok(initial>=10,`${name}/${id}: initial ${initial}; ${await page.locator('#'+id).innerText()}`);
+ if(id==='recentRequestsTable'){
+   const tickets=page.locator('#recentRequestsTable .approval-ticket');
+   assert.equal(await tickets.count(),10);
+   assert.equal(await tickets.locator('.pending-line').count(),30);
+ }
  const target=id==='pendingApprovalsTable'?'MR-2026-0030':'MR-2026-0032';
  const complaint=id==='pendingApprovalsTable'?'197029':'197031';
  const field=page.locator('#'+id+'-search');const toolbar=page.locator('.record-browser').filter({has:field});
@@ -61,6 +66,7 @@ try{
  await toolbar.getByRole('button',{name:'Clear',exact:true}).click();await page.waitForTimeout(80);
  await page.locator('#'+id+'-size').selectOption('10');await page.waitForTimeout(80);
  await panel.getByRole('button',{name:'Next',exact:true}).click();await page.waitForTimeout(80);assert.match(await panel.innerText(),/11–20 of/);
+ if(id==='recentRequestsTable')assert.equal(await page.locator('#recentRequestsTable .pending-line').count(),30);
  await panel.getByRole('button',{name:'Previous',exact:true}).click();await page.waitForTimeout(80);assert.match(await panel.innerText(),/1–10 of/);
  }
  if(name!=='return'){

@@ -1482,7 +1482,7 @@ async function loadRecentRequests(){
                     material_name, material_code, brand, item_type, item_size, specification, unit, department_id,
                     departments(department_name)
                 )
-            `, order:'created_at', ascending:false
+            `, order:'created_at', ascending:false, pendingFirst:true
         });
         if (!data && !error) return;
 

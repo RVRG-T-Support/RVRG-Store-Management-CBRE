@@ -73,10 +73,10 @@
 .request-form-grid > div:nth-of-type(4),.request-form-grid > div:nth-of-type(5) { grid-column:span 3; }
 .request-form-grid > .request-materials-field { grid-column:1 / -1; }
 .request-form-grid > .request-remarks { grid-column:span 4; }
-.request-form-grid > button { grid-column:span 2; align-self:end; }
+.request-form-grid > .request-form-actions { grid-column:span 2; align-self:end; }
 .request-form-grid #requestItemsContainer { display:grid; grid-template-columns:1fr; gap:12px; }
 .request-form-grid #requestItemsContainer > div { margin-bottom:0 !important; min-width:0; }
-@media(max-width:800px) { .request-form-grid #requestItemsContainer { grid-template-columns:1fr; }.request-form-grid > div { grid-column:span 3; }.request-form-grid > .request-remarks { grid-column:1 / -1; }.request-form-grid > button { grid-column:1 / -1; } }
+@media(max-width:800px) { .request-form-grid #requestItemsContainer { grid-template-columns:1fr; }.request-form-grid > div { grid-column:span 3; }.request-form-grid > .request-remarks { grid-column:1 / -1; }.request-form-grid > .request-form-actions { grid-column:1 / -1; } }
 @media(max-width:575px) { .ticket-page .request-form-grid > div { grid-column:1 / -1; } }
 
 .ticket-horizontal-controls[hidden] { display:none; }
@@ -109,3 +109,17 @@
 @media(max-width:575px) { .request-item-entry { grid-template-columns:1fr; gap:10px; }.request-selected-material { align-items:flex-start; flex-direction:column; }.request-specifications { grid-template-columns:repeat(2,minmax(0,1fr)); }.request-item-body { padding:10px; }.request-material-details { gap:8px; } }
 
 .request-selection-unavailable,.request-selection-unavailable .approval-material-code { color:#b53c46; }
+
+/* Work awaiting approval or issuance uses the pending color. */
+#pendingApprovalsTable .approval-ticket-header,
+#pendingApprovalsTable .approval-item-table thead th,
+#pendingApprovalsTable .approval-item-table tbody tr > td,
+#approvedRequestsTable .approval-ticket-header,
+#approvedRequestsTable .approval-item-table thead th,
+#approvedRequestsTable .approval-item-table tbody tr > td,
+#recentRequestsTable .pending-ticket .approval-ticket-header,
+#recentRequestsTable .pending-ticket .approval-item-table thead th,
+#recentRequestsTable .approval-item-table tbody tr.pending-line > td {
+    --bs-table-bg: #FDD2CB;
+    background-color: #FDD2CB;
+}

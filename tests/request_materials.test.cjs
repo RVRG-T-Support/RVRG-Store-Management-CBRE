@@ -73,6 +73,18 @@ test('submission rechecks stock and refuses an item that ran out after selection
  assert.deepEqual(app.queries,['current_stock']);
 });
 
+test('new and edited requests reject quantities above refreshed stock before writing',async()=>{
+ for(const ticket of [null,'MR-2026-0551']){
+  const app=setup([material(1,5)],[{material_id:1,current_stock:2}]);
+  app.window.requestItems[0].materialId='1';
+  app.window.requestItems[0].quantity=3;
+  app.run(`editingTicketNo = ${JSON.stringify(ticket)};`);
+  await app.run('submitMaterialRequest({preventDefault(){}})');
+  assert.match(app.alerts[0][0],/requested 3, but only 2/);
+  assert.deepEqual(app.queries,['current_stock']);
+ }
+});
+
 test('stock lookup failures clear choices and prevent submission',async()=>{
  const app=setup([material(1)],[],true);await app.run('loadMaterials(1)');
  assert.equal(app.window.currentMaterials.length,0);assert.match(app.alerts[0][0],/Unable to load/);

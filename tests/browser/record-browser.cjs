@@ -30,7 +30,7 @@ try{
  if(table==='material_requests')data=requests;
  else if(table==='material_issue_register')data=requests.map(r=>({...r,issued_date:r.created_at}));
  else if(table==='material_returns')data=requests.map(r=>({id:r.id,returned_qty:1,return_condition:'GOOD',return_date:r.created_at,material_issue_register:{...r,issued_qty:2}}));
- else if(table==='current_stock')data=[{material_id:1,current_stock:30}];
+ else if(table==='current_stock')data=[{material_id:1,current_stock:30},{material_id:2,current_stock:2.01}];
  else data=[];
  data=data.filter(r=>filters.every(f=>f(r)));
  data.sort((a,b)=>{for(const [key,asc]of orders){if(a[key]!==b[key])return(a[key]>b[key]?1:-1)*(asc?1:-1);}return 0;});
@@ -81,6 +81,8 @@ try{
    await page.evaluate(()=>{
     window.currentMaterials=[{...window.requestRows[0].materials,id:1,material_code:'ELE-198',material_name:'2 PIN PLUG',category:'Plug & Socket',unit:'NOS',unit_cost:0,gst_type:'INCLUDED',gst_percentage:18,current_stock:3}];
     window.requestItems=[{id:1,materialId:'1',quantity:1},{id:2,materialId:'',quantity:''}];
+    requestItemCount=2;
+    document.getElementById('btnAddRequestItem').addEventListener('click',addRequestItem);
     renderRequestItems();
    });
    assert.equal(await page.locator('#requestItemsContainer > div').count(),2);
@@ -98,6 +100,15 @@ try{
    assert.equal(await page.evaluate(()=>document.activeElement.id),'requestQty-1');
    await page.locator('#requestQty-1').fill('2');
    assert.equal(await page.evaluate(()=>window.requestItems[0].quantity),'2');
+   const add=page.locator('#btnAddRequestItem');
+   const submit=page.getByRole('button',{name:'Submit Ticket Request'});
+   assert.ok((await add.boundingBox()).y>containerBox.y+containerBox.height);
+   assert.ok((await add.boundingBox()).y<(await submit.boundingBox()).y);
+   await add.click();
+   assert.equal(await page.locator('#requestItemsContainer > div').count(),3);
+   assert.equal(await page.evaluate(()=>document.activeElement.id),'materialSearch-3');
+   assert.equal(await history.locator('.pending-line td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
+   assert.notEqual(await history.locator('tr[data-request-id]:not(.pending-line) td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
 
    await history.getByRole('button',{name:'Edit request',exact:true}).click();await history.getByRole('button',{name:'Delete request',exact:true}).click();
    assert.equal(await page.evaluate(()=>window.editedTicket),'MR-2026-0478');assert.equal(await page.evaluate(()=>window.deletedTicket),'MR-2026-0478');
@@ -125,6 +136,7 @@ try{
  const search=page.locator('#pendingApprovalsTable-search');await search.fill('MR-DESIGN-0470');await search.press('Enter');await page.waitForTimeout(80);
  const card=page.locator('#pendingApprovalsTable .approval-ticket');assert.equal(await card.count(),1);
  assert.equal(await card.locator('.approval-item-table tbody > tr').count(),6);
+ assert.equal(await card.locator('.approval-item-table tbody td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
  assert.equal(await card.locator('input[id^=approvedQty_]').count(),6);
  for(const word of ['196986','SHAIKH','FLUSHING GI LINE DAMAGE','65MM','Available stock','incl. GST','Specification:'])assert.ok((await card.innerText()).includes(word),word);
  assert.equal(await card.locator('img').count(),0);
@@ -152,12 +164,15 @@ try{
  assert.deepEqual(errors,[], 'issue quantity input preview errors');
  await page.evaluate(()=>{
   const template=window.requestRows[0];
-  for(const [id,unit,approved,issued,label] of [[9001,'Nos',2,1,'PARTIAL'],[9002,'Ltr',5,0,'PAINT'],[9003,'Nos',10,0,'COUNT']])
-   window.requestRows.push({...template,id,ticket_no:'MR-UNIT-'+label,created_at:'2026-01-01T00:00:00Z',requested_qty:approved,approved_qty:approved,issued_qty:issued,request_status:issued?'PARTIALLY_ISSUED':'APPROVED',materials:{...template.materials,unit}});
+  for(const [id,unit,approved,issued,label] of [[9001,'Nos',2,1,'PARTIAL'],[9002,'Ltr',5,0,'PAINT'],[9003,'Nos',10,0,'COUNT'],[9004,'Ltr',4,0,'LIMITED']])
+   window.requestRows.push({...template,id,material_id:id===9004?2:template.material_id,ticket_no:'MR-UNIT-'+label,created_at:'2026-01-01T00:00:00Z',requested_qty:approved,approved_qty:approved,issued_qty:issued,request_status:issued?'PARTIALLY_ISSUED':'APPROVED',materials:{...template.materials,unit}});
  });
  const unitSearch=page.locator('#approvedRequestsTable-search');
  await unitSearch.fill('MR-UNIT-');await unitSearch.press('Enter');await page.waitForTimeout(80);
- const partial=page.locator('#issueInput-9001');await partial.fill('2');
+ const partial=page.locator('#issueInput-9001');
+ assert.equal(await partial.inputValue(),'1');
+ assert.equal(await partial.locator('xpath=ancestor::td[1]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
+ await partial.fill('2');
  assert.equal(await page.locator('#btnIssue-9001').isDisabled(),true);
  assert.match(await page.locator('#issueError-9001').innerText(),/Maximum available to issue: 1/);
  assert.match(await partial.locator('xpath=ancestor::tr[1]').innerText(),/Issued[\s\S]*1[\s\S]*Remaining[\s\S]*1/);
@@ -170,6 +185,9 @@ try{
  await countInput.fill('0.5');assert.equal(await countInput.evaluate(el=>el.checkValidity()),false);assert.equal(await page.locator('#btnIssue-9003').isDisabled(),true);
  await countInput.fill('1');
  const litre=page.locator('#issueInput-9002');assert.equal(await litre.getAttribute('step'),'any');
+ assert.equal(await litre.inputValue(),'5');
+ assert.equal(await page.locator('#issueInput-9004').inputValue(),'2.01');
+ await litre.fill('');
  await page.locator('#issuePlus-9002').click();assert.equal(await litre.inputValue(),'1');
  await litre.fill('0.5');assert.equal(await litre.evaluate(el=>el.checkValidity()),true);assert.equal(await page.locator('#btnIssue-9002').isDisabled(),false);
  await page.locator('#issuePlus-9002').click();assert.equal(await litre.inputValue(),'1.5');

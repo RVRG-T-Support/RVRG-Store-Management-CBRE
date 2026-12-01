@@ -75,17 +75,17 @@ function issueQuantityMarkup(req, maximum, unitCost) {
     const litre=issueAllowsFraction(req.materials?.unit);
     return `        <div class="issue-quantity-control">
             <button type="button" class="btn btn-outline-secondary btn-sm" id="issueMinus-${req.id}"
-                aria-label="Decrease issued quantity by 1" onclick="adjustIssueQuantity(${req.id}, -1)" disabled>−</button>
+                aria-label="Decrease issued quantity by 1" onclick="adjustIssueQuantity(${req.id}, -1)" ${maximum <= 1 ? 'disabled' : ''}>−</button>
             <input type="number" class="form-control form-control-sm issue-input" id="issueInput-${req.id}"
                 min="${litre ? '0.01' : '1'}" step="${litre ? 'any' : '1'}" data-litre="${litre}"
-                max="${maximum}" placeholder="Qty"
+                max="${maximum}" value="${maximum > 0 ? maximum : ''}" placeholder="Qty"
                 aria-label="Issue quantity for ${window.RvrgTickets.esc(req.materials?.material_code || req.id)}"
                 aria-describedby="issueHelp-${req.id} issueError-${req.id}"
                 oninput="calculateAmount(${req.id}, ${unitCost}, ${maximum})"
                 onkeydown="if(event.key==='ArrowUp'||event.key==='ArrowDown'){event.preventDefault();adjustIssueQuantity(${req.id}, event.key==='ArrowUp'?1:-1)}">
             <button type="button" class="btn btn-outline-secondary btn-sm" id="issuePlus-${req.id}"
                 aria-label="Increase issued quantity by 1" onclick="adjustIssueQuantity(${req.id}, 1)"
-                ${maximum < 1 ? 'disabled' : ''}>+</button>
+                disabled>+</button>
         </div>
         <div id="issueHelp-${req.id}" class="small text-muted mt-1">${litre ? 'Litre: fractions allowed' : 'Whole units only'}</div>
         <div id="issueError-${req.id}" class="small text-danger" aria-live="polite"></div>
@@ -145,15 +145,19 @@ async function loadApprovedRequests() {
         const context=new Map(requests.map(req=>{
             const approved=Math.min(Number(req.requested_qty),Number(req.approved_qty ?? req.requested_qty));
             const issued=Number(req.issued_qty || 0),remaining=Math.max(0,Math.round((approved-issued)*100)/100);
-            return [req.id,{approved,issued,remaining,stock:stockMap.get(String(req.material_id)) || 0,price:window.RvrgSales.unit(req.materials,req.material_id)}];
+            const stock = stockMap.get(String(req.material_id)) || 0;
+            const permitted = Math.max(0, Math.min(remaining, stock));
+            const maximum = issueAllowsFraction(req.materials?.unit)
+                ? Math.round(permitted * 100) / 100 : Math.floor(permitted);
+            return [req.id,{approved,issued,remaining,stock,maximum,price:window.RvrgSales.unit(req.materials,req.material_id)}];
         }));
         window.RvrgTickets.render(tableBody,requests,{colspan:13,tableClass:'ticket-issue-items',columns:[
             {label:'Material details',width:'37%',render:req=>window.RvrgTickets.material(req)},
             {label:'Available stock',width:'9%',render:req=>{const c=context.get(req.id);return `<span class="approval-stock ${c.stock>0?'stock-available':'stock-empty'}">${c.stock}</span><div class="approval-muted">${window.RvrgTickets.esc(req.materials?.unit || '-')}</div>`;}},
-            {label:'Sales / unit (incl. GST)',width:'12%',render:req=>`<strong>${formatCurrency(context.get(req.id).price)}</strong><div class="approval-muted">Issue amount</div><div class="approval-price" id="amount-${req.id}">${formatCurrency(0)}</div>`},
+            {label:'Sales / unit (incl. GST)',width:'12%',render:req=>`<strong>${formatCurrency(context.get(req.id).price)}</strong><div class="approval-muted">Issue amount</div><div class="approval-price" id="amount-${req.id}">${formatCurrency(context.get(req.id).maximum * context.get(req.id).price)}</div>`},
             {label:'Quantities',width:'13%',render:req=>{const c=context.get(req.id);return `<dl class="ticket-qty-summary"><dt>Requested</dt><dd>${req.requested_qty}</dd><dt>Approved</dt><dd>${c.approved}</dd><dt>Issued</dt><dd>${c.issued}</dd><dt>Remaining</dt><dd class="text-success">${c.remaining}</dd></dl>`;}},
-            {label:'Issue quantity',width:'19%',render:req=>{const c=context.get(req.id);return issueQuantityMarkup(req,Math.min(c.remaining,c.stock),c.price);}},
-            {label:'Actions',width:'10%',render:req=>{const c=context.get(req.id);return `<div class="ticket-line-actions"><button type="button" class="btn btn-primary btn-sm" id="btnIssue-${req.id}" onclick="processIssue(${req.id},${req.material_id})" ${c.remaining<=0 || c.stock<=0?'disabled':''}>Issue</button><button type="button" class="btn btn-outline-danger btn-sm" onclick="rejectRequest(${req.id})">Reject</button></div>`;}}
+            {label:'Issue quantity',width:'19%',render:req=>{const c=context.get(req.id);return issueQuantityMarkup(req,c.maximum,c.price);}},
+            {label:'Actions',width:'10%',render:req=>{const c=context.get(req.id);return `<div class="ticket-line-actions"><button type="button" class="btn btn-primary btn-sm" id="btnIssue-${req.id}" onclick="processIssue(${req.id},${req.material_id})" ${c.maximum <= 0 ? 'disabled' : ''}>Issue</button><button type="button" class="btn btn-outline-danger btn-sm" onclick="rejectRequest(${req.id})">Reject</button></div>`;}}
         ]});
 
     } catch (error) {

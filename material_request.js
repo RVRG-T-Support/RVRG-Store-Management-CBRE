@@ -385,6 +385,7 @@ function renderRequestItems(){
     window.requestItems.forEach((item,index)=>{
         const material=(window.currentMaterials || []).find(row=>String(row.id)===String(item.materialId));
         const settings=getQuantitySettings(material?.unit);
+        const maximum = material && Number.isFinite(Number(material.current_stock)) ? Math.max(0, Number(material.current_stock)) : null;
         const card=document.createElement('div');
         card.className='request-material-card';
         card.innerHTML=`
@@ -400,7 +401,7 @@ function renderRequestItems(){
                     </div>
                     <div class="request-item-quantity">
                         <label class="form-label" for="requestQty-${item.id}">Requested quantity${material?.unit?' ('+escapeHtml(material.unit)+')':''}</label>
-                        <input type="number" class="form-control" id="requestQty-${item.id}" min="${settings.min}" step="${settings.step}" value="${escapeHtml(item.quantity || '')}" data-item-id="${item.id}" onchange="handleRequestItemQuantityChange(this)" oninput="handleRequestItemQuantityChange(this)" placeholder="Qty" required>
+                        <input type="number" class="form-control" id="requestQty-${item.id}" min="${settings.min}" step="${settings.step}" ${maximum == null ? '' : `max="${maximum}"`} value="${escapeHtml(item.quantity || '')}" data-item-id="${item.id}" onchange="handleRequestItemQuantityChange(this)" oninput="handleRequestItemQuantityChange(this)" placeholder="Qty" required>
                     </div>
                 </div>
                 <div id="selectedMaterial-${item.id}" class="request-selected-material">
@@ -962,8 +963,9 @@ function handleRequestItemQuantityChange(
         return;
 
 
-    item.quantity =
-        input.value;
+    item.quantity = input.value;
+    const overstock = input.value !== "" && input.max !== "" && Number(input.value) > Number(input.max);
+    input.setCustomValidity(overstock ? `Only ${input.max} in stock.` : "");
 
 }
 
@@ -989,12 +991,10 @@ function addRequestItem(){
     }
 
 
-    window.requestItems.push(
-        createRequestItem()
-    );
-
-
+    const item = createRequestItem();
+    window.requestItems.push(item);
     renderRequestItems();
+    document.getElementById(`materialSearch-${item.id}`)?.focus();
 
 }
 
@@ -1108,6 +1108,12 @@ async function submitMaterialRequest(e){
             return;
         }
         const quantity = Number(item.quantity);
+        if (quantity > Number(material.current_stock)) {
+            renderRequestItems();
+            showAlert(`${material.material_code || material.material_name}: requested ${quantity}, but only ${material.current_stock} ${material.unit || 'in stock'} available.`, "warning");
+            document.getElementById(`requestQty-${item.id}`)?.focus();
+            return;
+        }
         const settings = getQuantitySettings(material.unit);
         if (!Number.isFinite(quantity) || quantity < Number(settings.min) ||
             (Number(settings.step) === 1 && !Number.isInteger(quantity))) {

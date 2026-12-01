@@ -120,6 +120,16 @@
 #recentRequestsTable .pending-ticket .approval-ticket-header,
 #recentRequestsTable .pending-ticket .approval-item-table thead th,
 #recentRequestsTable .approval-item-table tbody tr.pending-line > td {
-    --bs-table-bg: #FDD2CB;
-    background-color: #FDD2CB;
+    --bs-table-bg: #F2E1E1;
+    background-color: #F2E1E1;
+}
+
+:is(#approvedHistoryTable, #issuedHistoryTable) .approval-ticket-header,
+:is(#approvedHistoryTable, #issuedHistoryTable) .approval-item-table thead th,
+:is(#approvedHistoryTable, #issuedHistoryTable) .approval-item-table tbody tr > td,
+#recentRequestsTable .approved-ticket .approval-ticket-header,
+#recentRequestsTable .approved-ticket .approval-item-table thead th,
+#recentRequestsTable .approval-item-table tbody tr.approved-line > td {
+    --bs-table-bg: #E1F2F2;
+    background-color: #E1F2F2;
 }

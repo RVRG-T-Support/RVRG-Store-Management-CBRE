@@ -35,12 +35,18 @@ window.RvrgTickets = (() => {
         const observer=new ResizeObserver(()=>{if(panel.isConnected)update();else observer.disconnect();});observer.observe(view);
         update();
     }
+    function requestColorClass(req) {
+        if (req.request_status === 'PENDING') return 'pending';
+        return ['APPROVED','PARTIALLY_APPROVED','ISSUED','PARTIALLY_ISSUED'].includes(req.request_status) ? 'approved' : '';
+    }
     function render(body,rows,options={}) {
         body.innerHTML='';
         for(const [ticket,items] of groups(rows)) {
             const first=items[0],row=document.createElement('tr');row.className='approval-ticket-row';
-            const pendingTicket = options.highlightPending && items.every(req => req.request_status === 'PENDING');
-            row.innerHTML=`<td colspan="${options.colspan || 1}"><article class="approval-ticket${pendingTicket ? ' pending-ticket' : ''}" aria-label="${esc(ticket)}">
+            const firstColor = options.colorByStatus ? requestColorClass(first) : '';
+            const ticketColor = firstColor && items.every(req => requestColorClass(req) === firstColor)
+                ? ` ${firstColor}-ticket` : '';
+            row.innerHTML=`<td colspan="${options.colspan || 1}"><article class="approval-ticket${ticketColor}" aria-label="${esc(ticket)}">
                 <header class="approval-ticket-header">
                     <div><div class="approval-eyebrow">MATERIAL REQUEST <span class="approval-count">${items.length} material${items.length===1?'':'s'}</span></div><div class="approval-ticket-number">${esc(ticket)}</div><div>Complaint <strong>${esc(first.anacity_complaint_no || 'N/A')}</strong></div><div class="approval-muted">Raised ${esc(date(first.created_at))}</div></div>
                     <div><div class="approval-eyebrow">DEPARTMENT / TECHNICIAN</div><strong>${esc(first.materials?.departments?.department_name || '-')}</strong><div class="approval-muted">${esc(first.technician_name || '-')}</div></div>
@@ -51,7 +57,7 @@ window.RvrgTickets = (() => {
                     <div class="approval-items-scroll" tabindex="0" aria-label="Materials for ${esc(ticket)}"><table class="table approval-item-table ${options.tableClass || 'ticket-history-items'} mb-0">
                         <colgroup>${options.columns.map(col=>`<col style="width:${col.width}">`).join('')}</colgroup>
                         <thead><tr>${options.columns.map(col=>`<th>${esc(col.label)}</th>`).join('')}</tr></thead>
-                        <tbody>${items.map(req=>`<tr data-request-id="${esc(req.id)}"${options.highlightPending && req.request_status === 'PENDING' ? ' class="pending-line"' : ''}>${options.columns.map(col=>`<td>${col.render(req)}</td>`).join('')}</tr>`).join('')}</tbody>
+                        <tbody>${items.map(req=>`<tr data-request-id="${esc(req.id)}"${options.colorByStatus && requestColorClass(req) ? ` class="${requestColorClass(req)}-line"` : ''}>${options.columns.map(col=>`<td>${col.render(req)}</td>`).join('')}</tr>`).join('')}</tbody>
                     </table></div>
                     <div class="ticket-horizontal-controls" hidden><button type="button" class="btn btn-outline-secondary btn-sm" data-ticket-left aria-label="Scroll material columns left">◀</button><input type="range" min="0" max="0" value="0" aria-label="Scroll material columns"><button type="button" class="btn btn-outline-secondary btn-sm" data-ticket-right aria-label="Scroll material columns right">▶</button></div>
                 </div>
@@ -73,7 +79,7 @@ window.RvrgTickets = (() => {
         const actions=mode==='request' ? (ticket,items)=>items.some(req=>req.request_status==='PENDING') ? [
             {label:'Edit request',className:'btn-outline-primary',run:()=>window.editMaterialRequest(ticket)},
             {label:'Delete request',className:'btn-outline-danger',run:()=>window.deleteMaterialRequest(ticket)}] : [] : undefined;
-        render(body,rows,{columns,actions,highlightPending:mode==='request',colspan:mode==='request'?7:8});
+        render(body,rows,{columns,actions,colorByStatus:mode==='request',colspan:mode==='request'?7:8});
     }
     return {esc,groups,material,quantity,status,render,history};
 })();

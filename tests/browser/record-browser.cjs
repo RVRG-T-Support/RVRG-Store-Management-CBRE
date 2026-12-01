@@ -73,6 +73,7 @@ try{
   const historyId=name==='material_request'?'recentRequestsTable':name==='approvals'?'approvedHistoryTable':'issuedHistoryTable';
   const search=page.locator('#'+historyId+'-search');await search.fill('MR-2026-0478');await search.press('Enter');await page.waitForTimeout(100);
   const history=page.locator('#'+historyId+' .approval-ticket');assert.equal(await history.count(),1,'single heading per MR');
+  if(name!=='material_request')assert.equal(await history.locator('.approval-item-table tbody td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(225, 242, 242)');
   assert.equal(await history.locator('[data-request-id]').count(),6,'all ticket lines, including mixed pending/processed states');
   assert.equal(await history.locator('.approval-ticket-number').count(),1);
   assert.ok((await history.innerText()).includes('NIPPLE WITH A LONG MATERIAL DESCRIPTION THAT MUST REMAIN FULLY VISIBLE'));
@@ -107,8 +108,8 @@ try{
    await add.click();
    assert.equal(await page.locator('#requestItemsContainer > div').count(),3);
    assert.equal(await page.evaluate(()=>document.activeElement.id),'materialSearch-3');
-   assert.equal(await history.locator('.pending-line td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
-   assert.notEqual(await history.locator('tr[data-request-id]:not(.pending-line) td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
+   assert.equal(await history.locator('.pending-line td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(242, 225, 225)');
+   assert.equal(await history.locator('.approved-line td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(225, 242, 242)');
 
    await history.getByRole('button',{name:'Edit request',exact:true}).click();await history.getByRole('button',{name:'Delete request',exact:true}).click();
    assert.equal(await page.evaluate(()=>window.editedTicket),'MR-2026-0478');assert.equal(await page.evaluate(()=>window.deletedTicket),'MR-2026-0478');
@@ -136,7 +137,7 @@ try{
  const search=page.locator('#pendingApprovalsTable-search');await search.fill('MR-DESIGN-0470');await search.press('Enter');await page.waitForTimeout(80);
  const card=page.locator('#pendingApprovalsTable .approval-ticket');assert.equal(await card.count(),1);
  assert.equal(await card.locator('.approval-item-table tbody > tr').count(),6);
- assert.equal(await card.locator('.approval-item-table tbody td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
+ assert.equal(await card.locator('.approval-item-table tbody td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(242, 225, 225)');
  assert.equal(await card.locator('input[id^=approvedQty_]').count(),6);
  for(const word of ['196986','SHAIKH','FLUSHING GI LINE DAMAGE','65MM','Available stock','incl. GST','Specification:'])assert.ok((await card.innerText()).includes(word),word);
  assert.equal(await card.locator('img').count(),0);
@@ -171,7 +172,7 @@ try{
  await unitSearch.fill('MR-UNIT-');await unitSearch.press('Enter');await page.waitForTimeout(80);
  const partial=page.locator('#issueInput-9001');
  assert.equal(await partial.inputValue(),'1');
- assert.equal(await partial.locator('xpath=ancestor::td[1]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(253, 210, 203)');
+ assert.equal(await partial.locator('xpath=ancestor::td[1]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(242, 225, 225)');
  await partial.fill('2');
  assert.equal(await page.locator('#btnIssue-9001').isDisabled(),true);
  assert.match(await page.locator('#issueError-9001').innerText(),/Maximum available to issue: 1/);

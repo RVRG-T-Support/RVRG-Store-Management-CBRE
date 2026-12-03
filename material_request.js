@@ -1229,16 +1229,14 @@ let maxSequence = 0;
 });
 
 
-// Generate next sequential number
-const nextSequence =
-    maxSequence + 1;
-
-
-// Keep 4 digits
-const ticketNo =
-    `${prefix}${String(
-        nextSequence
-    ).padStart(4, "0")}`;
+// Keep the readable sequence, but add a short nonce so concurrent submissions
+// from different browsers cannot merge into the same ticket history.
+const nextSequence = maxSequence + 1;
+const nonce = (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`)
+    .replace(/[^a-z0-9]/gi, '')
+    .slice(-6)
+    .toUpperCase();
+const ticketNo = `${prefix}${String(nextSequence).padStart(4, "0")}-${nonce}`;
 
 
 // ------------------------------------------------
@@ -1589,11 +1587,6 @@ window.editMaterialRequest = async function(
                 ticketNo
             )
 
-            .eq(
-                "request_status",
-                "PENDING"
-            )
-
             .order(
                 "id",
                 {
@@ -1604,6 +1597,18 @@ window.editMaterialRequest = async function(
 
         if(error)
             throw error;
+
+        // Do not reopen a ticket containing rejected, approved, or issued
+        // lines. Editing a mixed ticket previously merged new requests into
+        // an old complaint/ticket history.
+        if ((data || []).some(row => row.request_status !== "PENDING")) {
+            showAlert(
+                "This ticket contains rejected or processed lines and cannot be edited. Submit a new request ticket.",
+                "warning"
+            );
+            loadRecentRequests();
+            return;
+        }
 
 
         if(

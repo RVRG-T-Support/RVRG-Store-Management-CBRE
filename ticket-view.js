@@ -76,7 +76,9 @@ window.RvrgTickets = (() => {
             {label:'Issued',width:'10%',render:req=>quantity(req,'issued_qty')},
             {label:'Status',width:mode==='approval'?'12%':'22%',render:status}];
         if(mode==='approval')columns.push({label:'Approval date',width:'15%',render:req=>`<span class="approval-muted">${esc(date(req.approval_date))}</span>`});
-        const actions=mode==='request' ? (ticket,items)=>items.some(req=>req.request_status==='PENDING') ? [
+        // A ticket may be edited/deleted only while every line is still
+        // pending. Mixed-status tickets must remain immutable history.
+        const actions=mode==='request' ? (ticket,items)=>items.length>0 && items.every(req=>req.request_status==='PENDING') ? [
             {label:'Edit request',className:'btn-outline-primary',run:()=>window.editMaterialRequest(ticket)},
             {label:'Delete request',className:'btn-outline-danger',run:()=>window.deleteMaterialRequest(ticket)}] : [] : undefined;
         render(body,rows,{columns,actions,colorByStatus:mode==='request',colspan:mode==='request'?7:8});

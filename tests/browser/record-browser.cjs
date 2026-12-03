@@ -117,8 +117,10 @@ try{
    assert.equal(await history.locator('.pending-line td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(242, 225, 225)');
    assert.equal(await history.locator('.approved-line td').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(225, 242, 242)');
 
-   await history.getByRole('button',{name:'Edit request',exact:true}).click();await history.getByRole('button',{name:'Delete request',exact:true}).click();
-   assert.equal(await page.evaluate(()=>window.editedTicket),'MR-2026-0478');assert.equal(await page.evaluate(()=>window.deletedTicket),'MR-2026-0478');
+   // Mixed-status tickets are immutable history; rejected/issued lines must
+   // never be edited or deleted along with a remaining pending line.
+   assert.equal(await history.getByRole('button',{name:'Edit request',exact:true}).count(),0);
+   assert.equal(await history.getByRole('button',{name:'Delete request',exact:true}).count(),0);
    const formBox=await page.locator('#materialRequestForm').boundingBox();const historyBox=await page.locator('#recentRequestsTable').boundingBox();
    assert.ok(formBox.y+formBox.height<historyBox.y,'form above history');assert.ok(formBox.width>1000,'full width form');
   }
